@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "fabricallychristmas",
+	"version": "${version}",
+	"name": "Fabrically Christmas",
+	"description": "Server-side Christmas fun: a /advent calendar with daily gifts and a Santa NPC that hands out presents. Vanilla clients can join without installing anything.",
+	"authors": ["Hier0g1yphiK"],
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["com.fabricallychristmas.FabricallyChristmas"]
+	},
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	}
+}

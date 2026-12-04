@@ -1,0 +1,106 @@
+name: Release
+
+# Runs when you either:
+#   - publish a release in the GitHub UI (Releases > Draft a new release > Publish), or
+#   - push a version tag from the command line:  git tag v1.0.0 && git push origin v1.0.0
+# Either way the jar is built from that tag, tested, and attached to the GitHub release
+# (the release is created automatically if you only pushed a tag).
+on:
+  release:
+    types: [published]
+  push:
+    tags: ["v*"]
+
+# Creating a release in the UI with a brand-new tag can fire both triggers. Running them one at a
+# time per tag (and overwriting the uploaded file) makes that harmless.
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Work out the version from the tag
+        id: version
+        run: |
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not a version like v1.2.3 (or v1.2.3-beta.1)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing version $VERSION from tag $TAG"
+
+      # Loom needs Java 21 to run. The mod itself is still compiled for Java 17 (options.release = 17).
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      # The tag decides the version, overriding mod_version in gradle.properties,
+      # so the jar name and fabric.mod.json always match the release.
+      - name: Build and run unit tests
+        run: ./gradlew build -Pmod_version=${{ steps.version.outputs.version }} --stacktrace
+
+      - name: Run game tests
+        run: ./gradlew runGametest -Pmod_version=${{ steps.version.outputs.version }} --stacktrace
+
+      - name: Find the jar
+        id: jar
+        run: |
+          JAR="build/libs/fabricallychristmas-${{ steps.version.outputs.version }}.jar"
+          if [ ! -f "$JAR" ]; then
+            echo "::error::Expected $JAR but found:"; ls -la build/libs; exit 1
+          fi
+          echo "path=$JAR" >> "$GITHUB_OUTPUT"
+
+      - name: Create the GitHub release if it doesn't exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists"
+          else
+            PRERELEASE=""
+            case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
+            gh release create "$TAG" --verify-tag --title "Fabrically Christmas $TAG" --generate-notes $PRERELEASE
+          fi
+
+      - name: Attach the jar to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "${{ steps.jar.outputs.path }}" --clobber
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-reports
+          path: |
+            build/reports/tests/
+            build/test-results/
+            build/gametest/junit.xml
+            build/gametest/logs/
+          if-no-files-found: ignore

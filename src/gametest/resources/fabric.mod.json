@@ -1,0 +1,14 @@
+{
+	"schemaVersion": 1,
+	"id": "fabricallychristmas_gametest",
+	"version": "1.0.0",
+	"name": "Fabrically Christmas Game Tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": ["com.fabricallychristmas.gametest.ChristmasGameTests"]
+	},
+	"depends": {
+		"fabricallychristmas": "*",
+		"fabric-gametest-api-v1": "*"
+	}
+}
