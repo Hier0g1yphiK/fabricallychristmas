@@ -41,8 +41,30 @@ jobs:
       - name: Build and run unit tests
         run: ./gradlew build --stacktrace
 
-      - name: Run game tests
-        run: ./gradlew runGametest --stacktrace
+      # Game tests run with the JaCoCo agent attached; jacocoFullReport merges their coverage
+      # with the unit tests' coverage.
+      - name: Run game tests and build coverage report
+        run: ./gradlew runGametest jacocoFullReport --stacktrace
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          REPORT=build/reports/jacoco/full/jacocoFullReport.xml
+          if [ -f "$REPORT" ]; then
+            python3 - "$REPORT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          print("### Test coverage (unit + game tests)")
+          print("| | Covered | Total | % |")
+          print("|---|---:|---:|---:|")
+          for c in root.findall("counter"):
+              if c.get("type") in ("LINE", "BRANCH"):
+                  missed, covered = int(c.get("missed")), int(c.get("covered"))
+                  total = missed + covered
+                  label = {"LINE": "Lines", "BRANCH": "Branches"}[c.get("type")]
+                  print(f"| {label} | {covered} | {total} | {100 * covered / total:.0f}% |")
+          PY
+          fi
 
       - name: Upload test reports
         if: always()
@@ -51,6 +73,7 @@ jobs:
           name: test-reports
           path: |
             build/reports/tests/
+            build/reports/jacoco/
             build/test-results/
             build/gametest/junit.xml
             build/gametest/logs/

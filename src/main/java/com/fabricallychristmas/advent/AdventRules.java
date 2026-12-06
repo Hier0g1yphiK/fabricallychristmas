@@ -14,6 +14,8 @@ public final class AdventRules {
   }
 
   /**
+   * Decides whether an advent window is opened, can be opened now, is still locked, or was missed.
+   *
    * @param windowDate the window's date, or null if the day doesn't exist in that month
    * @param today the current date
    * @param opened whether the player has already opened this window

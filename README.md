@@ -62,6 +62,28 @@ Progress is stored per world in `world/data/fabricallychristmas.dat` and keyed b
 - Unit tests live in `src/test`. They use `fabric-loader-junit`, so Minecraft classes like `ItemStack` work.
 - Game tests live in `src/gametest`, a separate source set that is **not** included in the release jar. They use fake players, so no client is needed. A JUnit-style report is written to `build/gametest/junit.xml`, which is handy for CI.
 
+### Coverage
+JaCoCo measures which lines the tests run:
+```
+./gradlew test                          # unit test coverage: build/reports/jacoco/test/html/index.html
+./gradlew test runGametest jacocoFullReport   # unit + game tests: build/reports/jacoco/full/html/index.html
+```
+CI shows the combined coverage on each run's summary page and uploads the HTML report.
+
+## Static analysis
+[Error Prone](https://errorprone.info) runs on every compile and catches common bugs (wrong `equals`, missing `switch` cases and so on).
+Error Prone findings and ordinary compiler warnings both **fail the build** (`-Werror`), so fix them rather than ignoring them.
+If a check is genuinely wrong for this code, turn it off in `build.gradle` with `options.errorprone.disable("CheckName")`.
+
+## Dependency lockfiles
+Every dependency version is pinned in `gradle.lockfile`, and every Gradle plugin version in `buildscript-gradle.lockfile`.
+Commit both. A build fails if it would resolve a different version than the lockfile says, so upgrades are always deliberate.
+After changing any version (in `gradle.properties` or `build.gradle`), refresh the locks:
+```
+./gradlew dependencies buildEnvironment --write-locks
+```
+Loom's locally generated Minecraft jar isn't locked. Its version comes from `minecraft_version` and `yarn_mappings`.
+
 ## Code style
 Java code is formatted with [google-java-format](https://github.com/google/google-java-format) through the Spotless Gradle plugin:
 ```
