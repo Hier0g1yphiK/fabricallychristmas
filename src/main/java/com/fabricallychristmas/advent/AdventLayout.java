@@ -2,13 +2,15 @@ package com.fabricallychristmas.advent;
 
 import java.util.Arrays;
 
-/**
- * Where each window sits in the chest grid, with snowy gaps between them.
- *
- * @param rows chest rows (1-6)
- * @param slotToDay container slot index -> day of month, or -1 for decoration
- */
-public record AdventLayout(int rows, int[] slotToDay) {
+/** Where each window sits in the chest grid, with snowy gaps between them. */
+public final class AdventLayout {
+  private final int rows;
+  private final int[] slotToDay;
+
+  private AdventLayout(int rows, int[] slotToDay) {
+    this.rows = rows;
+    this.slotToDay = slotToDay;
+  }
 
   public static AdventLayout compute(int firstDay, int lastDay) {
     int count = Math.max(0, lastDay - firstDay + 1);
@@ -22,6 +24,16 @@ public record AdventLayout(int rows, int[] slotToDay) {
       slotToDay[row * 9 + col] = firstDay + i;
     }
     return new AdventLayout(rows, slotToDay);
+  }
+
+  /** Chest rows (1-6). */
+  public int rows() {
+    return rows;
+  }
+
+  /** Container slot index to day of month, or -1 for decoration. Returns a copy. */
+  public int[] slotToDay() {
+    return slotToDay.clone();
   }
 
   /** Slot index showing the given day, or -1 if it isn't on the calendar. */

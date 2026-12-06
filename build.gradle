@@ -1,7 +1,16 @@
+// Lock the plugin classpath (Loom, Spotless, Error Prone...) as well as the project's dependencies.
+buildscript {
+	configurations.classpath {
+		resolutionStrategy.activateDependencyLocking()
+	}
+}
+
 plugins {
 	id 'fabric-loom' version "${loom_version}"
 	id 'maven-publish'
 	id 'com.diffplug.spotless' version "${spotless_version}"
+	id 'net.ltgt.errorprone' version "${errorprone_plugin_version}"
+	id 'jacoco'
 }
 
 version = project.mod_version
@@ -12,6 +21,17 @@ base {
 }
 
 repositories {
+}
+
+// Dependency lockfiles: every resolved version is pinned in gradle.lockfile (and the plugins in
+// buildscript-gradle.lockfile), so builds are reproducible and upgrades are deliberate.
+// After changing any version, refresh the locks with:
+//   ./gradlew dependencies buildEnvironment --write-locks
+dependencyLocking {
+	lockAllConfigurations()
+	// Loom generates the Minecraft jar locally, with a hash in its name. Its version is already
+	// pinned by minecraft_version + yarn_mappings, so don't lock it (the hash could differ per machine).
+	ignoredDependencies.add('net.minecraft:*')
 }
 
 // Game tests live in their own source set (src/gametest) so they never ship in the release jar.
@@ -56,6 +76,9 @@ dependencies {
 	testImplementation platform("org.junit:junit-bom:5.10.2")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+
+	// Compile-time bug checks (https://errorprone.info).
+	errorprone "com.google.errorprone:error_prone_core:${project.errorprone_version}"
 }
 
 test {
@@ -63,6 +86,59 @@ test {
 	testLogging {
 		events "passed", "skipped", "failed"
 		exceptionFormat "full"
+	}
+	finalizedBy jacocoTestReport
+}
+
+// Test coverage with JaCoCo.
+//   ./gradlew test                               -> unit test coverage in build/reports/jacoco/test/html
+//   ./gradlew runGametest jacocoFullReport       -> unit + game test coverage in build/reports/jacoco/full/html
+jacoco {
+	toolVersion = project.jacoco_version
+}
+
+// Only measure the mod's own classes, not Minecraft or Fabric (much faster, and that's all we care about).
+def coverageIncludes = ['com.fabricallychristmas.*']
+
+test {
+	jacoco {
+		includes = coverageIncludes
+	}
+}
+
+jacocoTestReport {
+	dependsOn test
+	reports {
+		xml.required = true
+		html.required = true
+	}
+}
+
+afterEvaluate {
+	// Loom creates runGametest late, so attach the JaCoCo agent once it exists.
+	def runGametest = tasks.named('runGametest')
+	jacoco.applyTo(runGametest.get())
+	runGametest.configure {
+		jacoco {
+			includes = coverageIncludes
+			destinationFile = layout.buildDirectory.file('jacoco/gametest.exec').get().asFile
+		}
+	}
+}
+
+tasks.register('jacocoFullReport', JacocoReport) {
+	group = 'verification'
+	description = 'Coverage from unit tests and game tests together. Run after test and runGametest.'
+	// Uses whatever coverage data exists; it doesn't run the tests itself.
+	mustRunAfter 'test', 'runGametest'
+	executionData.from(layout.buildDirectory.files('jacoco/test.exec', 'jacoco/gametest.exec'))
+	onlyIf { executionData.any { it.exists() } }
+	sourceSets sourceSets.main
+	reports {
+		xml.required = true
+		html.required = true
+		html.outputLocation = layout.buildDirectory.dir('reports/jacoco/full/html')
+		xml.outputLocation = layout.buildDirectory.file('reports/jacoco/full/jacocoFullReport.xml')
 	}
 }
 
@@ -77,6 +153,13 @@ processResources {
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 17
 	it.options.encoding = 'UTF-8'
+
+	// Error Prone findings and ordinary javac warnings both fail the build, so they get fixed
+	// instead of piling up. To silence one check, add e.g. options.errorprone.disable("CheckName").
+	options.compilerArgs.add("-Werror")
+	options.errorprone {
+		disableWarningsInGeneratedCode = true
+	}
 }
 
 java {

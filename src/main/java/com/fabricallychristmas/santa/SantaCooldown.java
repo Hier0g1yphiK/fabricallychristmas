@@ -10,6 +10,8 @@ public final class SantaCooldown {
   private SantaCooldown() {}
 
   /**
+   * Works out whether a player is still waiting for their next Santa gift.
+   *
    * @param lastGiftMillis when the player last got a gift, or null if never
    * @param nowMillis the current time
    * @return null if the player may get a gift now, otherwise a description such as "tomorrow" or

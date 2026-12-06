@@ -6,7 +6,9 @@ import com.fabricallychristmas.PresentLook;
 import com.fabricallychristmas.config.ChristmasConfig;
 import com.fabricallychristmas.config.GiftEntry;
 import com.fabricallychristmas.data.ChristmasState;
+import com.google.common.base.Splitter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -231,11 +233,13 @@ public final class PresentHunt {
 
   /** "minecraft:overworld 1 64 -3" -> BlockPos(1, 64, -3). */
   public static BlockPos parsePos(String key) {
-    String[] parts = key.split(" ");
-    if (parts.length != 4) return null;
+    List<String> parts = Splitter.on(' ').splitToList(key);
+    if (parts.size() != 4) return null;
     try {
       return new BlockPos(
-          Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+          Integer.parseInt(parts.get(1)),
+          Integer.parseInt(parts.get(2)),
+          Integer.parseInt(parts.get(3)));
     } catch (NumberFormatException e) {
       return null;
     }
