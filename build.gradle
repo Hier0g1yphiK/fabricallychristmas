@@ -32,6 +32,11 @@ dependencyLocking {
 	// Loom generates the Minecraft jar locally, with a hash in its name. Its version is already
 	// pinned by minecraft_version + yarn_mappings, so don't lock it (the hash could differ per machine).
 	ignoredDependencies.add('net.minecraft:*')
+	// Minecraft pulls these in only on some operating systems (from the rules in Mojang's version
+	// file), so a lockfile written on one OS would fail on another. They're pinned by
+	// minecraft_version too.
+	ignoredDependencies.add('io.netty:netty-transport-native-epoll') // Linux only
+	ignoredDependencies.add('ca.weblite:java-objc-bridge') // macOS only
 }
 
 // Game tests live in their own source set (src/gametest) so they never ship in the release jar.
