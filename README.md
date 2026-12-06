@@ -62,6 +62,14 @@ Progress is stored per world in `world/data/fabricallychristmas.dat` and keyed b
 - Unit tests live in `src/test`. They use `fabric-loader-junit`, so Minecraft classes like `ItemStack` work.
 - Game tests live in `src/gametest`, a separate source set that is **not** included in the release jar. They use fake players, so no client is needed. A JUnit-style report is written to `build/gametest/junit.xml`, which is handy for CI.
 
+## Code style
+Java code is formatted with [google-java-format](https://github.com/google/google-java-format) through the Spotless Gradle plugin:
+```
+./gradlew spotlessApply   # reformat everything
+./gradlew spotlessCheck   # check only (also runs as part of ./gradlew build)
+```
+Because `build` runs the check, CI fails if code isn't formatted. Run `spotlessApply` before committing.
+
 GitHub Actions runs both test suites on every push and pull request (`.github/workflows/test.yml`). Test reports and the built jar are uploaded as artifacts on each run.
 
 ## Releasing

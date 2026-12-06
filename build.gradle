@@ -1,6 +1,7 @@
 plugins {
 	id 'fabric-loom' version "${loom_version}"
 	id 'maven-publish'
+	id 'com.diffplug.spotless' version "${spotless_version}"
 }
 
 version = project.mod_version
@@ -87,5 +88,20 @@ java {
 jar {
 	from("LICENSE") {
 		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+}
+
+// Code formatting: google-java-format via Spotless.
+//   ./gradlew spotlessApply  - reformat everything
+//   ./gradlew spotlessCheck  - fail if anything isn't formatted (runs as part of `check` / `build`)
+spotless {
+	java {
+		// Every source set: main, test and gametest.
+		target 'src/*/java/**/*.java'
+		googleJavaFormat(project.google_java_format_version)
+		removeUnusedImports()
+		formatAnnotations()
+		trimTrailingWhitespace()
+		endWithNewline()
 	}
 }
