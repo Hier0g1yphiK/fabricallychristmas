@@ -7,8 +7,10 @@ import net.minecraft.nbt.NbtString;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.PersistentState;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +26,12 @@ public class ChristmasState extends PersistentState {
 	private final Map<UUID, Set<String>> openedWindows = new HashMap<>();
 	/** player -> epoch millis of their last Santa gift. */
 	private final Map<UUID, Long> lastSantaGift = new HashMap<>();
+	/** Hidden hunt presents, keyed by "dimension x y z". */
+	private final Set<String> huntPresents = new LinkedHashSet<>();
+	/** player -> hunt presents they have found. */
+	private final Map<UUID, Set<String>> huntFound = new HashMap<>();
+	/** players who already got the "found them all" reward. */
+	private final Set<UUID> huntCompleted = new HashSet<>();
 
 	public static ChristmasState get(MinecraftServer server) {
 		return server.getOverworld().getPersistentStateManager()
@@ -69,6 +77,71 @@ public class ChristmasState extends PersistentState {
 		markDirty();
 	}
 
+	// ---------------------------------------------------------------- present hunt
+
+	public Set<String> getHuntPresents() {
+		return Collections.unmodifiableSet(huntPresents);
+	}
+
+	public boolean isHuntPresent(String key) {
+		return huntPresents.contains(key);
+	}
+
+	public boolean addHuntPresent(String key) {
+		boolean added = huntPresents.add(key);
+		if (added) markDirty();
+		return added;
+	}
+
+	public boolean removeHuntPresent(String key) {
+		boolean removed = huntPresents.remove(key);
+		if (removed) markDirty();
+		return removed;
+	}
+
+	public boolean hasFound(UUID player, String key) {
+		Set<String> set = huntFound.get(player);
+		return set != null && set.contains(key);
+	}
+
+	public void markFound(UUID player, String key) {
+		huntFound.computeIfAbsent(player, k -> new HashSet<>()).add(key);
+		markDirty();
+	}
+
+	/** How many of the presents that currently exist this player has found. */
+	public int foundCount(UUID player) {
+		Set<String> set = huntFound.get(player);
+		if (set == null) return 0;
+		int n = 0;
+		for (String key : set) if (huntPresents.contains(key)) n++;
+		return n;
+	}
+
+	public Map<UUID, Integer> huntScores() {
+		Map<UUID, Integer> scores = new HashMap<>();
+		for (UUID player : huntFound.keySet()) {
+			int n = foundCount(player);
+			if (n > 0) scores.put(player, n);
+		}
+		return scores;
+	}
+
+	public boolean hasCompletedHunt(UUID player) {
+		return huntCompleted.contains(player);
+	}
+
+	public void markHuntCompleted(UUID player) {
+		huntCompleted.add(player);
+		markDirty();
+	}
+
+	public void resetHunt(UUID player) {
+		huntFound.remove(player);
+		huntCompleted.remove(player);
+		markDirty();
+	}
+
 	// ---------------------------------------------------------------- nbt
 
 	@Override
@@ -84,6 +157,22 @@ public class ChristmasState extends PersistentState {
 		NbtCompound santa = new NbtCompound();
 		lastSantaGift.forEach((uuid, time) -> santa.putLong(uuid.toString(), time));
 		nbt.put("santa", santa);
+
+		NbtCompound hunt = new NbtCompound();
+		NbtList presents = new NbtList();
+		huntPresents.forEach(key -> presents.add(NbtString.of(key)));
+		hunt.put("presents", presents);
+		NbtCompound found = new NbtCompound();
+		huntFound.forEach((uuid, set) -> {
+			NbtList list = new NbtList();
+			set.forEach(key -> list.add(NbtString.of(key)));
+			found.put(uuid.toString(), list);
+		});
+		hunt.put("found", found);
+		NbtList completed = new NbtList();
+		huntCompleted.forEach(uuid -> completed.add(NbtString.of(uuid.toString())));
+		hunt.put("completed", completed);
+		nbt.put("hunt", hunt);
 		return nbt;
 	}
 
@@ -102,6 +191,24 @@ public class ChristmasState extends PersistentState {
 		for (String key : santa.getKeys()) {
 			UUID uuid = parse(key);
 			if (uuid != null) state.lastSantaGift.put(uuid, santa.getLong(key));
+		}
+
+		NbtCompound hunt = nbt.getCompound("hunt");
+		NbtList presents = hunt.getList("presents", NbtElement.STRING_TYPE);
+		for (int i = 0; i < presents.size(); i++) state.huntPresents.add(presents.getString(i));
+		NbtCompound found = hunt.getCompound("found");
+		for (String key : found.getKeys()) {
+			UUID uuid = parse(key);
+			if (uuid == null) continue;
+			NbtList list = found.getList(key, NbtElement.STRING_TYPE);
+			Set<String> set = new HashSet<>();
+			for (int i = 0; i < list.size(); i++) set.add(list.getString(i));
+			state.huntFound.put(uuid, set);
+		}
+		NbtList completed = hunt.getList("completed", NbtElement.STRING_TYPE);
+		for (int i = 0; i < completed.size(); i++) {
+			UUID uuid = parse(completed.getString(i));
+			if (uuid != null) state.huntCompleted.add(uuid);
 		}
 		return state;
 	}

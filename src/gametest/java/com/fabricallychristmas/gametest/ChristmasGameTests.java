@@ -13,7 +13,21 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import com.fabricallychristmas.hunt.PresentHunt;
+import com.fabricallychristmas.wrap.WrappedPresents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.SkullBlockEntity;
+import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.text.Text;
+import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.screen.slot.SlotActionType;
@@ -250,11 +264,212 @@ public class ChristmasGameTests implements FabricGameTest {
 	public void ordinaryEntitiesAreNotAffected(TestContext ctx) {
 		useConfig("2026-12-15", true);
 		ServerPlayerEntity player = newPlayer(ctx);
-		Entity pig = ctx.spawnEntity(net.minecraft.entity.EntityType.PIG, 1, 2, 1);
+		Entity pig = ctx.spawnEntity(EntityType.PIG, 1, 2, 1);
 		ActionResult use = UseEntityCallback.EVENT.invoker().interact(player, ctx.getWorld(), Hand.MAIN_HAND, pig, null);
 		ActionResult attack = AttackEntityCallback.EVENT.invoker().interact(player, ctx.getWorld(), Hand.MAIN_HAND, pig, null);
 		check(use == ActionResult.PASS && attack == ActionResult.PASS, "non-santa entities must be left alone");
 		pig.discard();
+		ctx.complete();
+	}
+
+	// ================================================================ present hunt
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void huntFindGivesGiftsAndCompletionBonus(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-15", true);
+		config.hunt.gifts = new ArrayList<>(List.of(GiftEntry.of("minecraft:diamond", 1)));
+		config.hunt.completionGifts = new ArrayList<>(List.of(GiftEntry.of("minecraft:emerald", 5)));
+		config.hunt.completeBroadcast = "";
+		ServerPlayerEntity player = newPlayer(ctx);
+		BlockPos a = ctx.getAbsolutePos(new BlockPos(1, 2, 1));
+		BlockPos b = ctx.getAbsolutePos(new BlockPos(3, 2, 1));
+		try {
+			check(PresentHunt.place(ctx.getWorld(), a, 0f), "placing present a failed");
+			check(PresentHunt.place(ctx.getWorld(), b, 0f), "placing present b failed");
+			String keyA = PresentHunt.keyOf(ctx.getWorld(), a);
+			String keyB = PresentHunt.keyOf(ctx.getWorld(), b);
+
+			check(PresentHunt.find(player, keyA) == PresentHunt.FindResult.FOUND, "first present should be FOUND");
+			check(count(player, Items.DIAMOND) == 1, "expected a diamond for the first present");
+			check(PresentHunt.find(player, keyA) == PresentHunt.FindResult.ALREADY_FOUND, "same present again should be ALREADY_FOUND");
+			check(count(player, Items.DIAMOND) == 1, "finding the same present twice must not give more");
+
+			check(PresentHunt.find(player, keyB) == PresentHunt.FindResult.COMPLETED, "last present should complete the hunt");
+			check(count(player, Items.DIAMOND) == 2, "expected a diamond for the second present");
+			check(count(player, Items.EMERALD) == 5, "expected the completion bonus");
+			check(ChristmasState.get(ctx.getWorld().getServer()).foundCount(player.getUuid()) == 2, "found count should be 2");
+		} finally {
+			PresentHunt.remove(ctx.getWorld(), a);
+			PresentHunt.remove(ctx.getWorld(), b);
+		}
+		ctx.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void huntPresentLooksLikeAPresent(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-15", true);
+		BlockPos plain = ctx.getAbsolutePos(new BlockPos(1, 2, 1));
+		BlockPos head = ctx.getAbsolutePos(new BlockPos(3, 2, 1));
+		try {
+			PresentHunt.place(ctx.getWorld(), plain, 0f);
+			check(ctx.getWorld().getBlockState(plain).isOf(Blocks.RED_SHULKER_BOX), "without a texture presents should be red shulker boxes");
+
+			config.presentHeadTexture = "dGVzdC10ZXh0dXJl";
+			PresentHunt.place(ctx.getWorld(), head, 0f);
+			check(ctx.getWorld().getBlockState(head).isOf(Blocks.PLAYER_HEAD), "with a texture presents should be player heads");
+			check(ctx.getWorld().getBlockEntity(head) instanceof SkullBlockEntity skull && skull.getOwner() != null
+					&& skull.getOwner().getProperties().get("textures").stream().anyMatch(p -> p.getValue().equals("dGVzdC10ZXh0dXJl")),
+					"the head should carry the configured texture");
+		} finally {
+			PresentHunt.remove(ctx.getWorld(), plain);
+			PresentHunt.remove(ctx.getWorld(), head);
+		}
+		ctx.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void huntRightClickFindsAndBlocksVanillaAndBreaking(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-15", true);
+		config.hunt.gifts = new ArrayList<>(List.of(GiftEntry.of("minecraft:diamond", 1)));
+		config.hunt.completeBroadcast = "";
+		ServerPlayerEntity player = newPlayer(ctx);
+		BlockPos pos = ctx.getAbsolutePos(new BlockPos(1, 2, 1));
+		try {
+			PresentHunt.place(ctx.getWorld(), pos, 0f);
+			BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(pos), Direction.UP, pos, false);
+
+			ActionResult offHand = UseBlockCallback.EVENT.invoker().interact(player, ctx.getWorld(), Hand.OFF_HAND, hit);
+			check(offHand == ActionResult.SUCCESS, "off-hand click on a present should be swallowed, got " + offHand);
+			check(player.getInventory().isEmpty(), "off-hand click must not count as finding it");
+
+			ActionResult main = UseBlockCallback.EVENT.invoker().interact(player, ctx.getWorld(), Hand.MAIN_HAND, hit);
+			check(main == ActionResult.SUCCESS, "main-hand click on a present should be swallowed, got " + main);
+			check(count(player, Items.DIAMOND) == 1, "right-clicking a present should find it");
+
+			boolean canBreak = PlayerBlockBreakEvents.BEFORE.invoker()
+					.beforeBlockBreak(ctx.getWorld(), player, pos, ctx.getWorld().getBlockState(pos), null);
+			check(!canBreak, "survival players must not be able to break a hidden present");
+
+			BlockPos plainBlock = ctx.getAbsolutePos(new BlockPos(3, 2, 1));
+			ctx.getWorld().setBlockState(plainBlock, Blocks.STONE.getDefaultState());
+			ActionResult other = UseBlockCallback.EVENT.invoker().interact(player, ctx.getWorld(), Hand.MAIN_HAND,
+					new BlockHitResult(Vec3d.ofCenter(plainBlock), Direction.UP, plainBlock, false));
+			check(other == ActionResult.PASS, "ordinary blocks must be left alone, got " + other);
+		} finally {
+			PresentHunt.remove(ctx.getWorld(), pos);
+		}
+		ctx.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void huntRemovedPresentsStopCounting(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-15", true);
+		config.hunt.completeBroadcast = "";
+		ServerPlayerEntity player = newPlayer(ctx);
+		BlockPos a = ctx.getAbsolutePos(new BlockPos(1, 2, 1));
+		BlockPos b = ctx.getAbsolutePos(new BlockPos(3, 2, 1));
+		ChristmasState state = ChristmasState.get(ctx.getWorld().getServer());
+		try {
+			PresentHunt.place(ctx.getWorld(), a, 0f);
+			PresentHunt.place(ctx.getWorld(), b, 0f);
+			PresentHunt.find(player, PresentHunt.keyOf(ctx.getWorld(), a));
+			check(state.foundCount(player.getUuid()) == 1, "should have found 1");
+			check(PresentHunt.remove(ctx.getWorld(), a), "remove should succeed");
+			check(!PresentHunt.remove(ctx.getWorld(), a), "removing twice should report nothing removed");
+			check(state.foundCount(player.getUuid()) == 0, "removed presents should no longer count");
+			check(PresentHunt.find(player, PresentHunt.keyOf(ctx.getWorld(), a)) == PresentHunt.FindResult.NOT_A_PRESENT,
+					"a removed present can't be found");
+		} finally {
+			PresentHunt.remove(ctx.getWorld(), a);
+			PresentHunt.remove(ctx.getWorld(), b);
+		}
+		ctx.complete();
+	}
+
+	// ================================================================ wrapped presents
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void wrapOnlyRecipientCanOpenOnChristmas(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-20", true);
+		ServerPlayerEntity alex = newPlayer(ctx);
+		ServerPlayerEntity steve = newPlayer(ctx);
+		ItemStack present = WrappedPresents.wrap(new ItemStack(Items.DIAMOND, 3), alex.getGameProfile(), steve.getGameProfile(),
+				"Merry Christmas!", config.today());
+
+		check(WrappedPresents.isPresent(present), "wrap should produce a present");
+		check(present.isOf(Items.RED_SHULKER_BOX), "without a texture presents should be red shulker boxes");
+		check("2026-12-25".equals(present.getNbt().getCompound(WrappedPresents.NBT_KEY).getString("OpenOn")),
+				"presents wrapped on the 20th should open on the 25th");
+
+		steve.setStackInHand(Hand.MAIN_HAND, present.copy());
+		check(WrappedPresents.tryOpen(steve, Hand.MAIN_HAND) == WrappedPresents.OpenResult.TOO_EARLY, "should be too early on the 20th");
+		check(WrappedPresents.isPresent(steve.getMainHandStack()), "a present opened too early must stay wrapped");
+
+		config.debugDateOverride = "2026-12-25";
+		alex.setStackInHand(Hand.MAIN_HAND, present.copy());
+		check(WrappedPresents.tryOpen(alex, Hand.MAIN_HAND) == WrappedPresents.OpenResult.NOT_YOURS, "only Steve may open it");
+		check(count(alex, Items.DIAMOND) == 0, "the wrong player must not get the contents");
+
+		check(WrappedPresents.tryOpen(steve, Hand.MAIN_HAND) == WrappedPresents.OpenResult.OPENED, "Steve should open it on the 25th");
+		check(count(steve, Items.DIAMOND) == 3, "Steve should get the 3 diamonds");
+		check(!WrappedPresents.isPresent(steve.getMainHandStack()), "the present should be used up");
+		ctx.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void wrapKeepsEnchantmentsAndNames(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-26", true);
+		ServerPlayerEntity alex = newPlayer(ctx);
+		ServerPlayerEntity steve = newPlayer(ctx);
+		ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+		sword.addEnchantment(Enchantments.SHARPNESS, 5);
+		sword.setCustomName(Text.literal("Candy Cane"));
+		sword.setDamage(10);
+
+		ItemStack present = WrappedPresents.wrap(sword, alex.getGameProfile(), steve.getGameProfile(), "", config.today());
+		steve.setStackInHand(Hand.MAIN_HAND, present);
+		check(WrappedPresents.tryOpen(steve, Hand.MAIN_HAND) == WrappedPresents.OpenResult.OPENED,
+				"a present wrapped after Christmas should open straight away");
+		ItemStack received = null;
+		for (int i = 0; i < steve.getInventory().size(); i++) {
+			if (steve.getInventory().getStack(i).isOf(Items.DIAMOND_SWORD)) received = steve.getInventory().getStack(i);
+		}
+		check(received != null, "Steve should get the sword");
+		check(ItemStack.areEqual(sword, received), "the unwrapped sword should be identical to the wrapped one");
+		ctx.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void wrapAnyoneCanOpenWhenRecipientOnlyIsOff(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-25", true);
+		config.wrap.recipientOnly = false;
+		ServerPlayerEntity alex = newPlayer(ctx);
+		ServerPlayerEntity steve = newPlayer(ctx);
+		alex.setStackInHand(Hand.MAIN_HAND, WrappedPresents.wrap(new ItemStack(Items.COOKIE, 4),
+				alex.getGameProfile(), steve.getGameProfile(), "", config.today()));
+		check(WrappedPresents.tryOpen(alex, Hand.MAIN_HAND) == WrappedPresents.OpenResult.OPENED, "anyone may open it");
+		check(count(alex, Items.COOKIE) == 4, "the opener gets the contents");
+		ctx.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void wrapPresentsCannotBePlacedAsBlocks(TestContext ctx) {
+		ChristmasConfig config = useConfig("2026-12-20", true);
+		ServerPlayerEntity alex = newPlayer(ctx);
+		ServerPlayerEntity steve = newPlayer(ctx);
+		steve.setStackInHand(Hand.MAIN_HAND, WrappedPresents.wrap(new ItemStack(Items.DIAMOND), alex.getGameProfile(),
+				steve.getGameProfile(), "", config.today()));
+
+		BlockPos floor = ctx.getAbsolutePos(new BlockPos(1, 1, 1));
+		ctx.getWorld().setBlockState(floor, Blocks.STONE.getDefaultState());
+		ActionResult onBlock = UseBlockCallback.EVENT.invoker().interact(steve, ctx.getWorld(), Hand.MAIN_HAND,
+				new BlockHitResult(Vec3d.ofCenter(floor), Direction.UP, floor, false));
+		check(onBlock != ActionResult.PASS, "right-clicking a block with a present must not fall through to placing it");
+		check(ctx.getWorld().getBlockState(floor.up()).isAir(), "the present must not be placed");
+
+		TypedActionResult<ItemStack> inAir = UseItemCallback.EVENT.invoker().interact(steve, ctx.getWorld(), Hand.MAIN_HAND);
+		check(inAir.getResult() != ActionResult.PASS, "right-clicking in the air with a present must be handled");
+		check(WrappedPresents.isPresent(steve.getMainHandStack()), "it's too early, so it should still be wrapped");
 		ctx.complete();
 	}
 
@@ -272,6 +487,9 @@ public class ChristmasGameTests implements FabricGameTest {
 				"20", List.of(GiftEntry.of("minecraft:gold_ingot", 1)));
 		config.santa.cooldownMode = ChristmasConfig.CooldownMode.DAILY;
 		config.santa.gifts = new ArrayList<>(List.of(GiftEntry.of("minecraft:diamond", 1)));
+		// Hunt tests opt in to completion bonuses and broadcasts explicitly.
+		config.hunt.completionGifts = new ArrayList<>();
+		config.hunt.completeBroadcast = "";
 		FabricallyChristmas.setConfig(config);
 		return config;
 	}

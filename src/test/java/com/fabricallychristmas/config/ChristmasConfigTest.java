@@ -48,6 +48,10 @@ class ChristmasConfigTest {
 			for (GiftEntry gift : day.getValue()) checkGift(gift, "advent day " + day.getKey());
 		}
 		for (GiftEntry gift : config.santa.gifts) checkGift(gift, "santa");
+		for (GiftEntry gift : config.hunt.gifts) checkGift(gift, "hunt");
+		for (GiftEntry gift : config.hunt.completionGifts) checkGift(gift, "hunt completion");
+		assertFalse(config.hunt.gifts.isEmpty(), "hunt needs at least one gift");
+		assertTrue(config.hunt.gifts.stream().allMatch(g -> g.weight > 0), "hunt weights must be positive");
 		assertTrue(config.santa.gifts.stream().allMatch(g -> g.weight > 0), "santa weights must be positive");
 	}
 
@@ -105,6 +109,22 @@ class ChristmasConfigTest {
 	}
 
 	@Test
+	void sanitizeClampsWrap() {
+		ChristmasConfig config = new ChristmasConfig();
+		config.wrap.openMonth = 0;
+		config.wrap.openDay = 40;
+		config.sanitize();
+		assertEquals(1, config.wrap.openMonth);
+		assertEquals(31, config.wrap.openDay);
+	}
+
+	@Test
+	void fallbackPresentItemIsReal() {
+		ChristmasConfig config = new ChristmasConfig();
+		assertFalse(Gifts.createStack(GiftEntry.of(config.presentFallbackItem, 1)).isEmpty());
+	}
+
+	@Test
 	void sanitizeFixesLastDayBeforeFirstDay() {
 		ChristmasConfig config = new ChristmasConfig();
 		config.advent.firstDay = 20;
@@ -118,7 +138,14 @@ class ChristmasConfigTest {
 		ChristmasConfig config = new ChristmasConfig();
 		config.advent = null;
 		config.santa = null;
+		config.hunt = null;
+		config.wrap = null;
+		config.presentFallbackItem = null;
 		config.sanitize();
+		assertNotNull(config.hunt.gifts);
+		assertNotNull(config.hunt.completionGifts);
+		assertNotNull(config.wrap);
+		assertEquals("minecraft:red_shulker_box", config.presentFallbackItem);
 		assertNotNull(config.advent.gifts);
 		assertNotNull(config.santa.gifts);
 		assertNotNull(config.santa.cooldownMode);

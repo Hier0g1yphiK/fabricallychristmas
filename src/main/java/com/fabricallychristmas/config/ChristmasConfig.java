@@ -32,8 +32,44 @@ public class ChristmasConfig {
 	/** For testing: pretend today is this date (yyyy-MM-dd). Leave empty in production. */
 	public String debugDateOverride = "";
 
+	/**
+	 * Optional custom head skin for presents (hidden hunt presents and wrapped presents).
+	 * Paste the base64 "Value" of a gift-box head from a head database site. Leave empty to use
+	 * {@link #presentFallbackItem} instead.
+	 */
+	public String presentHeadTexture = "";
+	/** What presents look like when no head texture is set. A red shulker box looks like a gift box. */
+	public String presentFallbackItem = "minecraft:red_shulker_box";
+
 	public Advent advent = new Advent();
 	public Santa santa = new Santa();
+	public Hunt hunt = new Hunt();
+	public Wrap wrap = new Wrap();
+
+	public static class Hunt {
+		public boolean enabled = true;
+		/** Show sparkles (only to players who haven't found that present yet). */
+		public boolean sparkle = true;
+		public String foundMessage = "&a❄ You found a present! &7(%found%/%total%)";
+		public String alreadyFoundMessage = "&7You've already found this present. &7(%found%/%total%)";
+		/** Sent to everyone. Leave empty to turn off. */
+		public String completeBroadcast = "&6&l%player% found all %total% hidden presents!";
+		/** One gift is picked at random (weighted) for every present found. */
+		public List<GiftEntry> gifts = defaultHuntGifts();
+		/** Every gift in this list is given once a player has found all presents. */
+		public List<GiftEntry> completionGifts = new ArrayList<>(List.of(
+				GiftEntry.of("minecraft:diamond", 3).named("&bMaster Present Hunter")));
+	}
+
+	public static class Wrap {
+		public boolean enabled = true;
+		/** Presents wrapped during this month, before this day, stay shut until the day itself. */
+		public int openMonth = 12;
+		public int openDay = 25;
+		/** If true, only the named recipient can open a present. */
+		public boolean recipientOnly = true;
+		public int maxMessageLength = 100;
+	}
 
 	public static class Advent {
 		public boolean enabled = true;
@@ -153,6 +189,14 @@ public class ChristmasConfig {
 		if (advent.gifts == null) advent.gifts = new LinkedHashMap<>();
 		if (santa.gifts == null) santa.gifts = new ArrayList<>();
 		if (santa.cooldownMode == null) santa.cooldownMode = CooldownMode.DAILY;
+		if (hunt == null) hunt = new Hunt();
+		if (hunt.gifts == null) hunt.gifts = new ArrayList<>();
+		if (hunt.completionGifts == null) hunt.completionGifts = new ArrayList<>();
+		if (wrap == null) wrap = new Wrap();
+		wrap.openMonth = Math.max(1, Math.min(12, wrap.openMonth));
+		wrap.openDay = Math.max(1, Math.min(31, wrap.openDay));
+		wrap.maxMessageLength = Math.max(0, wrap.maxMessageLength);
+		if (presentFallbackItem == null || presentFallbackItem.isBlank()) presentFallbackItem = "minecraft:red_shulker_box";
 		advent.month = Math.max(1, Math.min(12, advent.month));
 		advent.firstDay = Math.max(1, Math.min(31, advent.firstDay));
 		advent.lastDay = Math.max(advent.firstDay, Math.min(31, advent.lastDay));
@@ -181,6 +225,17 @@ public class ChristmasConfig {
 				GiftEntry.of("", 0).command("xp add %player% 5 levels")));
 		m.put("24", List.of(GiftEntry.of("minecraft:diamond", 5).named("&bChristmas Eve Diamonds")));
 		return m;
+	}
+
+	private static List<GiftEntry> defaultHuntGifts() {
+		List<GiftEntry> l = new ArrayList<>();
+		l.add(GiftEntry.of("minecraft:cookie", 4).named("&6Gingerbread Cookies").weight(10));
+		l.add(GiftEntry.of("minecraft:snowball", 8).weight(8));
+		l.add(GiftEntry.of("minecraft:emerald", 2).weight(6));
+		l.add(GiftEntry.of("minecraft:gold_ingot", 2).named("&eChocolate Coins").weight(6));
+		l.add(GiftEntry.of("minecraft:firework_rocket", 4).nbt("{Fireworks:{Flight:1b}}").weight(6));
+		l.add(GiftEntry.of("minecraft:diamond", 1).weight(1));
+		return l;
 	}
 
 	private static List<GiftEntry> defaultSantaGifts() {

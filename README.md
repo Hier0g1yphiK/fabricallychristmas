@@ -4,6 +4,8 @@ A **server-side only** Fabric mod for Minecraft **1.20.1**. Players join with a 
 
 - **Advent calendar**: `/advent` opens a chest-style calendar with one window per day (Dec 13–24 by default). Click today's window to get that day's gift.
 - **Santa NPC**: an admin places Santa with `/santa place`. Players right-click him for a random gift from a weighted list, with a cooldown.
+- **Present hunt**: admins hide presents around the world. Players right-click each one to claim a gift, with a bonus for finding them all and a `/presents top` leaderboard. Unfound presents sparkle when you get close.
+- **Wrapped presents**: `/wrap <player> [message]` gift-wraps the item in your hand. Only that player can open it, and presents wrapped in December stay shut until Christmas Day.
 
 ## Install
 1. `./gradlew build`, then copy `build/libs/fabricallychristmas-1.0.0.jar` into the server's `mods/` folder.
@@ -19,6 +21,15 @@ A **server-side only** Fabric mod for Minecraft **1.20.1**. Players join with a 
 | `/santa remove [radius]` | op | Remove the nearest Santa (default 5 blocks) |
 | `/santa reset <player>` | op | Clear a player's Santa cooldown |
 | `/christmas reload` | op | Reload the config |
+| `/presents` | everyone | Your present hunt progress |
+| `/presents top` | everyone | Present hunt leaderboard |
+| `/presents place` | op | Hide a new present on the block you're looking at |
+| `/presents add` / `remove` | op | Turn the block you're looking at into a present, or back into a normal block |
+| `/presents list` | op | Every hidden present and its location |
+| `/presents reset <player>` | op | Clear a player's hunt progress |
+| `/wrap <player> [message]` | everyone | Gift-wrap the item in your hand |
+
+Ops in creative mode can also just break a hidden present to remove it. Everyone else can't break them.
 
 ## Config highlights (`config/fabricallychristmas.json`)
 - `timezone`: what "today" means, e.g. `"Europe/London"`. Empty = server time zone.
@@ -30,6 +41,10 @@ A **server-side only** Fabric mod for Minecraft **1.20.1**. Players join with a 
 - `santa.gifts`: weighted list; one entry is picked at random.
 - `santa.entityType` / `santa.entityNbt`: what Santa is made of (/summon-style SNBT). The default is a red-dressed armour stand.
   To give him a proper face, swap the `player_head` `SkullOwner` for a texture-based Santa head from a head database site.
+
+- `presentHeadTexture`: what presents look like. Paste the base64 **Value** of a gift-box head from a head database site (e.g. minecraft-heads.com) and both hunt presents and wrapped presents become that head. Left empty, they're red shulker boxes (`presentFallbackItem`).
+- `hunt.gifts` / `hunt.completionGifts`: a random gift per present found, plus a bonus for finding them all.
+- `wrap.openMonth` / `wrap.openDay`: presents wrapped in that month before that day wait until it (default: 25 December). Presents wrapped at any other time open straight away. `wrap.recipientOnly` stops other players opening them.
 
 A gift entry looks like:
 ```json

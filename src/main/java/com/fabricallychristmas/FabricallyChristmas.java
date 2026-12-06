@@ -2,7 +2,9 @@ package com.fabricallychristmas;
 
 import com.fabricallychristmas.command.ChristmasCommands;
 import com.fabricallychristmas.config.ChristmasConfig;
+import com.fabricallychristmas.hunt.PresentHunt;
 import com.fabricallychristmas.santa.Santa;
+import com.fabricallychristmas.wrap.WrappedPresents;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import org.slf4j.Logger;
@@ -24,6 +26,8 @@ public class FabricallyChristmas implements ModInitializer {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
 				ChristmasCommands.register(dispatcher));
 		Santa.register();
+		PresentHunt.register();
+		WrappedPresents.register();
 		LOGGER.info("Fabrically Christmas loaded - ho ho ho!");
 	}
 
