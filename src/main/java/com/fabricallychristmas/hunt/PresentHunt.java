@@ -4,7 +4,6 @@ import com.fabricallychristmas.FabricallyChristmas;
 import com.fabricallychristmas.Gifts;
 import com.fabricallychristmas.PresentLook;
 import com.fabricallychristmas.config.ChristmasConfig;
-import com.fabricallychristmas.config.GiftEntry;
 import com.fabricallychristmas.data.ChristmasState;
 import com.google.common.base.Splitter;
 import java.util.HashMap;
@@ -141,9 +140,12 @@ public final class PresentHunt {
     state.markFound(player.getUuid(), key);
     int found = state.foundCount(player.getUuid());
     player.sendMessage(format(config.hunt.foundMessage, player, found, total), false);
-    GiftEntry gift = Gifts.pickWeighted(config.hunt.gifts, player.getRandom());
-    if (gift != null) {
-      Text received = Gifts.giveOne(player, gift);
+    HuntGifts.Pick pick =
+        HuntGifts.pick(
+            config.hunt.gifts, state.getHuntGiftsReceived(player.getUuid()), player.getRandom());
+    if (pick != null) {
+      state.markHuntGiftReceived(player.getUuid(), pick.key());
+      Text received = Gifts.giveOne(player, pick.gift());
       if (received != null)
         player.sendMessage(Text.literal("§aYou received: ").append(received), false);
     }

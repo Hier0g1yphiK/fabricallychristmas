@@ -33,6 +33,9 @@ public class ChristmasState extends PersistentState {
   /** player -> hunt presents they have found. */
   private final Map<UUID, Set<String>> huntFound = new HashMap<>();
 
+  /** player -> hunt gifts they have received (see HuntGifts.keysOf). */
+  private final Map<UUID, Set<String>> huntGiftsReceived = new HashMap<>();
+
   /** players who already got the "found them all" reward. */
   private final Set<UUID> huntCompleted = new HashSet<>();
 
@@ -132,6 +135,16 @@ public class ChristmasState extends PersistentState {
     return scores;
   }
 
+  public Set<String> getHuntGiftsReceived(UUID player) {
+    Set<String> set = huntGiftsReceived.get(player);
+    return set == null ? Set.of() : Collections.unmodifiableSet(set);
+  }
+
+  public void markHuntGiftReceived(UUID player, String giftKey) {
+    huntGiftsReceived.computeIfAbsent(player, k -> new HashSet<>()).add(giftKey);
+    markDirty();
+  }
+
   public boolean hasCompletedHunt(UUID player) {
     return huntCompleted.contains(player);
   }
@@ -143,6 +156,7 @@ public class ChristmasState extends PersistentState {
 
   public void resetHunt(UUID player) {
     huntFound.remove(player);
+    huntGiftsReceived.remove(player);
     huntCompleted.remove(player);
     markDirty();
   }
@@ -176,6 +190,14 @@ public class ChristmasState extends PersistentState {
           found.put(uuid.toString(), list);
         });
     hunt.put("found", found);
+    NbtCompound gifts = new NbtCompound();
+    huntGiftsReceived.forEach(
+        (uuid, set) -> {
+          NbtList list = new NbtList();
+          set.forEach(key -> list.add(NbtString.of(key)));
+          gifts.put(uuid.toString(), list);
+        });
+    hunt.put("giftsReceived", gifts);
     NbtList completed = new NbtList();
     huntCompleted.forEach(uuid -> completed.add(NbtString.of(uuid.toString())));
     hunt.put("completed", completed);
@@ -211,6 +233,15 @@ public class ChristmasState extends PersistentState {
       Set<String> set = new HashSet<>();
       for (int i = 0; i < list.size(); i++) set.add(list.getString(i));
       state.huntFound.put(uuid, set);
+    }
+    NbtCompound gifts = hunt.getCompound("giftsReceived");
+    for (String key : gifts.getKeys()) {
+      UUID uuid = parse(key);
+      if (uuid == null) continue;
+      NbtList list = gifts.getList(key, NbtElement.STRING_TYPE);
+      Set<String> set = new HashSet<>();
+      for (int i = 0; i < list.size(); i++) set.add(list.getString(i));
+      state.huntGiftsReceived.put(uuid, set);
     }
     NbtList completed = hunt.getList("completed", NbtElement.STRING_TYPE);
     for (int i = 0; i < completed.size(); i++) {

@@ -66,7 +66,10 @@ public class ChristmasConfig {
     /** Sent to everyone. Leave empty to turn off. */
     public String completeBroadcast = "&6&l%player% found all %total% hidden presents!";
 
-    /** One gift is picked at random (weighted) for every present found. */
+    /**
+     * One gift per present found. Each player gets every gift in this list once (in a random,
+     * weighted order) before any repeats; after that, gifts are picked at random (weighted).
+     */
     public List<GiftEntry> gifts = defaultHuntGifts();
 
     /** Every gift in this list is given once a player has found all presents. */
