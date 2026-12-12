@@ -29,7 +29,7 @@ public class GiftEntry {
    */
   public List<String> commands = new ArrayList<>();
 
-  /** Only used by Santa's weighted random list. Higher = more likely. */
+  /** Used by weighted random picks (Santa, present hunt). Higher = more likely. */
   public int weight = 1;
 
   public GiftEntry() {}
